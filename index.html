@@ -1,0 +1,173 @@
+// =========================
+// FULLSTACK AI CHAT APP
+// Next.js 14 (App Router) + Tailwind + API Route
+// =========================
+
+// 1. INSTALL
+// npx create-next-app@latest ai-chat-app
+// cd ai-chat-app
+// npm install openai axios clsx
+// npm install -D tailwindcss postcss autoprefixer
+// npx tailwindcss init -p
+
+// =========================
+// 2. TAILWIND CONFIG
+// =========================
+// tailwind.config.js
+module.exports = {
+  content: ["./app/**/*.{js,ts,jsx,tsx}"],
+  theme: { extend: {} },
+  plugins: [],
+};
+
+// =========================
+// 3. GLOBAL STYLES
+// =========================
+// app/globals.css
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-neutral-900 text-white;
+}
+
+// =========================
+// 4. MAIN PAGE
+// =========================
+// app/page.tsx
+"use client";
+
+import { useState, useRef, useEffect } from "react";
+
+export default function ChatPage() {
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const bottomRef = useRef(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  const sendMessage = async () => {
+    if (!input.trim()) return;
+
+    const userMessage = { role: "user", content: input };
+    const newMessages = [...messages, userMessage];
+    setMessages(newMessages);
+    setInput("");
+    setLoading(true);
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        body: JSON.stringify({ messages: newMessages }),
+      });
+
+      const data = await res.json();
+
+      setMessages([...newMessages, { role: "assistant", content: data.reply }]);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex h-screen">
+      {/* Sidebar */}
+      <div className="w-64 bg-neutral-800 p-4 hidden md:block">
+        <h2 className="text-lg font-bold mb-4">Historia</h2>
+        <p className="text-sm text-neutral-400">(TODO: zapisy rozmów)</p>
+      </div>
+
+      {/* Chat */}
+      <div className="flex flex-col flex-1">
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {messages.map((m, i) => (
+            <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div className="bg-neutral-700 px-4 py-2 rounded-xl max-w-lg">
+                {m.content}
+              </div>
+            </div>
+          ))}
+
+          {loading && (
+            <div className="text-sm text-neutral-400 animate-pulse">AI pisze...</div>
+          )}
+
+          <div ref={bottomRef} />
+        </div>
+
+        {/* Input */}
+        <div className="p-4 border-t border-neutral-700 flex gap-2">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+            className="flex-1 bg-neutral-800 rounded-lg px-4 py-2 outline-none"
+            placeholder="Napisz wiadomość..."
+          />
+          <button
+            onClick={sendMessage}
+            className="bg-blue-600 px-4 py-2 rounded-lg"
+          >
+            Wyślij
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// =========================
+// 5. API ROUTE (BACKEND)
+// =========================
+// app/api/chat/route.ts
+import { NextResponse } from "next/server";
+import OpenAI from "openai";
+
+const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+export async function POST(req: Request) {
+  try {
+    const { messages } = await req.json();
+
+    const completion = await client.chat.completions.create({
+      model: "gpt-4.1-mini",
+      messages,
+    });
+
+    return NextResponse.json({
+      reply: completion.choices[0].message.content,
+    });
+  } catch (error) {
+    console.error(error);
+    return NextResponse.json({ error: "Błąd serwera" }, { status: 500 });
+  }
+}
+
+// =========================
+// 6. .ENV EXAMPLE
+// =========================
+// .env.local
+OPENAI_API_KEY=your_api_key_here
+
+// =========================
+// 7. FEATURES TO ADD (PRODUCTION)
+// =========================
+// - Streaming (ReadableStream)
+// - Auth (NextAuth.js / JWT)
+// - Database (MongoDB/PostgreSQL)
+// - Rate limiting
+// - Markdown rendering (react-markdown)
+// - Message persistence
+// - Typing animation
+
+// =========================
+// 8. RUN
+// =========================
+// npm run dev
+// open http://localhost:3000
